@@ -723,10 +723,13 @@ Ao atender:
 function PagePainel() {
   const [leads, setLeads] = useState(INITIAL_LEADS);
   const [selected, setSelected] = useState(null);
+  const [editMode, setEditMode] = useState(false);
+  const [editData, setEditData] = useState(null);
   const [filter, setFilter] = useState("todos");
   const [showNew, setShowNew] = useState(false);
   const [newLead, setNewLead] = useState({ name:"", phone:"", city:"Maringá", service:"", value:"", obs:"" });
-  const [tab, setTab] = useState("leads"); // leads | financeiro | tarefas
+  const [tab, setTab] = useState("leads");
+  const [confirmDelete, setConfirmDelete] = useState(null);
   const [tarefas, setTarefas] = useState([
     { id:1, texto:"Visitar obra Ana Paula — Maringá", feito:false, prioridade:"alta" },
     { id:2, texto:"Enviar proposta Roberto — Drywall 120m²", feito:false, prioridade:"alta" },
@@ -754,13 +757,30 @@ function PagePainel() {
     setShowNew(false);
   };
 
+  const deleteLead = (id) => {
+    setLeads(p=>p.filter(l=>l.id!==id));
+    setSelected(null);
+    setEditMode(false);
+    setConfirmDelete(null);
+  };
+
+  const startEdit = (lead) => {
+    setEditData({ ...lead });
+    setEditMode(true);
+  };
+
+  const saveEdit = () => {
+    setLeads(p=>p.map(l=>l.id===editData.id ? { ...editData } : l));
+    setSelected({ ...editData });
+    setEditMode(false);
+  };
+
   const addTarefa = () => {
     if (!novaTarefa.trim()) return;
     setTarefas(p=>[...p,{ id:Date.now(), texto:novaTarefa, feito:false, prioridade:"media" }]);
     setNovaTarefa("");
   };
 
-  // Financeiro simples — receita dos leads fechados
   const receitaPrevista = leads.filter(l=>["fechado","em_obra","concluido"].includes(l.status))
     .reduce((acc,l)=>{ const n=parseFloat(l.value?.replace(/[^\d,]/g,"").replace(",",".")||0); return acc+n; },0);
   const receitaRealizada = leads.filter(l=>l.status==="concluido")
@@ -770,6 +790,106 @@ function PagePainel() {
     padding:"10px 20px", border:"none", borderBottom:`2px solid ${tab===t?C.orange:"transparent"}`,
     background:"transparent", color:tab===t?C.orange:C.grayMid, fontSize:14, fontWeight:tab===t?600:400, cursor:"pointer",
   });
+
+  // Painel de detalhe — modo visualização ou edição
+  const LeadDetail = () => {
+    if (!selected) return null;
+    const cfg = STATUS_CFG[selected.status];
+    if (editMode && editData) {
+      return (
+        <div style={{ background:C.white, borderRadius:4, padding:"24px", alignSelf:"start", position:"sticky", top:20, border:`1px solid ${C.orange}` }}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
+            <h3 className="serif" style={{ fontSize:18, fontWeight:600 }}>Editando Lead</h3>
+            <button onClick={()=>setEditMode(false)} style={{ background:"none", border:"none", fontSize:20, color:C.grayMid, cursor:"pointer" }}>×</button>
+          </div>
+          <div style={{ display:"grid", gap:12, marginBottom:16 }}>
+            <Input label="Nome completo" value={editData.name} onChange={e=>setEditData(p=>({...p,name:e.target.value}))} placeholder="Nome completo"/>
+            <Input label="WhatsApp" value={editData.phone} onChange={e=>setEditData(p=>({...p,phone:e.target.value}))} placeholder="(44) 99999-9999"/>
+            <Input label="Cidade" value={editData.city} onChange={e=>setEditData(p=>({...p,city:e.target.value}))} placeholder="Maringá"/>
+            <Input label="Serviço" value={editData.service} onChange={e=>setEditData(p=>({...p,service:e.target.value}))} placeholder="Ex: Sanca + LED"/>
+            <Input label="Valor Estimado" value={editData.value} onChange={e=>setEditData(p=>({...p,value:e.target.value}))} placeholder="Ex: R$ 3.500"/>
+            <Input label="Observações" value={editData.obs} onChange={e=>setEditData(p=>({...p,obs:e.target.value}))} placeholder="Detalhes do projeto" rows={3}/>
+            <div>
+              <div style={{ fontSize:12, fontWeight:500, color:C.grayDark, marginBottom:8 }}>Status</div>
+              <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                {STATUS_ORDER.map(s=>{
+                  const c=STATUS_CFG[s];
+                  return (
+                    <button key={s} onClick={()=>setEditData(p=>({...p,status:s}))}
+                      style={{ fontSize:11, fontWeight:600, padding:"5px 10px", borderRadius:12, border:`1px solid ${editData.status===s?c.color:C.grayBorder}`, background:editData.status===s?c.bg:C.white, color:editData.status===s?c.color:C.grayMid, cursor:"pointer" }}>
+                      {c.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <div style={{ display:"grid", gap:8 }}>
+            <Btn small full onClick={saveEdit}>✓ Salvar Alterações</Btn>
+            <Btn small full variant="outline" onClick={()=>setEditMode(false)}>Cancelar</Btn>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div style={{ background:C.white, borderRadius:4, padding:"24px", alignSelf:"start", position:"sticky", top:20 }}>
+        {/* Confirm delete */}
+        {confirmDelete && (
+          <div style={{ background:"#FFF0F0", border:"1px solid #E24B4A", borderRadius:4, padding:"16px", marginBottom:16 }}>
+            <div style={{ fontSize:13, fontWeight:600, color:"#A32D2D", marginBottom:10 }}>Excluir este lead?</div>
+            <div style={{ fontSize:12, color:"#A32D2D", marginBottom:14 }}>Esta ação não pode ser desfeita.</div>
+            <div style={{ display:"flex", gap:8 }}>
+              <button onClick={()=>deleteLead(selected.id)}
+                style={{ flex:1, padding:"8px", background:"#E24B4A", color:"#fff", border:"none", borderRadius:3, fontSize:12, fontWeight:600, cursor:"pointer" }}>
+                Sim, excluir
+              </button>
+              <button onClick={()=>setConfirmDelete(null)}
+                style={{ flex:1, padding:"8px", background:C.white, color:C.grayMid, border:`1px solid ${C.grayBorder}`, borderRadius:3, fontSize:12, cursor:"pointer" }}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        )}
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:16 }}>
+          <h3 className="serif" style={{ fontSize:18, fontWeight:600 }}>Detalhes</h3>
+          <button onClick={()=>{ setSelected(null); setEditMode(false); setConfirmDelete(null); }} style={{ background:"none", border:"none", fontSize:20, color:C.grayMid, cursor:"pointer" }}>×</button>
+        </div>
+        <div style={{ width:48, height:48, background:C.orange, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", color:C.white, fontWeight:700, fontSize:18, marginBottom:12 }}>
+          {selected.name.charAt(0)}
+        </div>
+        <h4 style={{ fontSize:16, fontWeight:600, marginBottom:3 }}>{selected.name}</h4>
+        <div style={{ fontSize:12, color:C.orange, marginBottom:16 }}>{selected.phone}</div>
+        {[["Cidade",selected.city],["Serviço",selected.service],["Valor",selected.value],["Observações",selected.obs]].map(([l,v])=>(
+          <div key={l} style={{ borderBottom:`1px solid ${C.grayLight}`, padding:"10px 0" }}>
+            <div style={{ fontSize:10, fontWeight:600, letterSpacing:1, textTransform:"uppercase", color:C.grayMid, marginBottom:3 }}>{l}</div>
+            <div style={{ fontSize:13 }}>{v||"—"}</div>
+          </div>
+        ))}
+        <div style={{ marginTop:16 }}>
+          <div style={{ fontSize:10, fontWeight:600, letterSpacing:1, textTransform:"uppercase", color:C.grayMid, marginBottom:8 }}>Status</div>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:5 }}>
+            {STATUS_ORDER.map(s=>{
+              const c=STATUS_CFG[s];
+              return (
+                <button key={s} onClick={()=>{ setLeads(ls=>ls.map(l=>l.id===selected.id?{...l,status:s}:l)); setSelected({...selected,status:s}); }}
+                  style={{ fontSize:10, fontWeight:600, padding:"4px 9px", borderRadius:10, border:`1px solid ${selected.status===s?c.color:C.grayBorder}`, background:selected.status===s?c.bg:C.white, color:selected.status===s?c.color:C.grayMid, cursor:"pointer" }}>
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div style={{ marginTop:16, display:"grid", gap:8 }}>
+          <Btn small full onClick={()=>startEdit(selected)}>✏️ Editar Lead</Btn>
+          <Btn small full onClick={()=>window.open(`https://wa.me/55${selected.phone.replace(/\D/g,"")}?text=Olá%20${encodeURIComponent(selected.name)},%20aqui%20é%20da%20Concept%20Gesso!`)}>💬 WhatsApp</Btn>
+          <button onClick={()=>setConfirmDelete(true)}
+            style={{ width:"100%", padding:"7px", background:"transparent", color:"#E24B4A", border:`1px solid #E24B4A`, borderRadius:3, fontSize:12, fontWeight:500, cursor:"pointer" }}>
+            🗑 Excluir Lead
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div style={{ minHeight:"100vh", background:C.grayLight }}>
@@ -875,42 +995,7 @@ function PagePainel() {
               </div>
 
               {/* Detalhe lead */}
-              {selected && (
-                <div style={{ background:C.white, borderRadius:4, padding:"24px", alignSelf:"start", position:"sticky", top:20 }}>
-                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
-                    <h3 className="serif" style={{ fontSize:20, fontWeight:600 }}>Detalhes</h3>
-                    <button onClick={()=>setSelected(null)} style={{ background:"none", border:"none", fontSize:20, color:C.grayMid, cursor:"pointer" }}>×</button>
-                  </div>
-                  <div style={{ width:52, height:52, background:C.orange, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", color:C.white, fontWeight:700, fontSize:20, marginBottom:16 }}>
-                    {selected.name.charAt(0)}
-                  </div>
-                  <h4 style={{ fontSize:17, fontWeight:600, marginBottom:4 }}>{selected.name}</h4>
-                  <div style={{ fontSize:13, color:C.orange, marginBottom:20 }}>{selected.phone}</div>
-                  {[["Cidade",selected.city],["Serviço",selected.service],["Valor Estimado",selected.value],["Observações",selected.obs]].map(([l,v])=>(
-                    <div key={l} style={{ borderBottom:`1px solid ${C.grayLight}`, padding:"12px 0" }}>
-                      <div style={{ fontSize:11, fontWeight:600, letterSpacing:1, textTransform:"uppercase", color:C.grayMid, marginBottom:4 }}>{l}</div>
-                      <div style={{ fontSize:14 }}>{v}</div>
-                    </div>
-                  ))}
-                  <div style={{ marginTop:20 }}>
-                    <div style={{ fontSize:11, fontWeight:600, letterSpacing:1, textTransform:"uppercase", color:C.grayMid, marginBottom:10 }}>Alterar Status</div>
-                    <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-                      {STATUS_ORDER.map(s=>{
-                        const cfg=STATUS_CFG[s];
-                        return (
-                          <button key={s} onClick={()=>{ setLeads(ls=>ls.map(l=>l.id===selected.id?{...l,status:s}:l)); setSelected({...selected,status:s}); }}
-                            style={{ fontSize:11, fontWeight:600, padding:"5px 10px", borderRadius:12, border:`1px solid ${selected.status===s?cfg.color:C.grayBorder}`, background:selected.status===s?cfg.bg:C.white, color:selected.status===s?cfg.color:C.grayMid, cursor:"pointer" }}>
-                            {cfg.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div style={{ marginTop:20, display:"grid", gap:8 }}>
-                    <Btn small full onClick={()=>window.open(`https://wa.me/55${selected.phone.replace(/\D/g,"")}?text=Olá%20${encodeURIComponent(selected.name)},%20aqui%20é%20da%20Concept%20Gesso!`)}>💬 WhatsApp</Btn>
-                  </div>
-                </div>
-              )}
+              {selected && <LeadDetail />}
             </div>
           </>
         )}
