@@ -303,7 +303,6 @@ function PageHome({ setPage }) {
         <p style={{ fontSize:17, color:"rgba(255,255,255,0.85)", marginBottom:36 }}>Orçamento gratuito em até 24 horas. Sem compromisso.</p>
         <div style={{ display:"flex", gap:16, justifyContent:"center", flexWrap:"wrap" }}>
           <Btn variant="white" onClick={()=>setPage("orcamento")}>Solicitar Orçamento →</Btn>
-          <Btn variant="whiteOut" onClick={()=>setPage("agente")}>Falar com Concept IA</Btn>
         </div>
       </section>
     </div>
@@ -988,30 +987,50 @@ function PagePainel() {
 
 // ─── APP SHELL ─────────────────────────────────────────────────────────────────
 export default function App() {
-  const [page, setPage] = useState("home");
+  // Roteamento por hash: /#/painel acessa o painel diretamente
+  const getInitialPage = () => {
+    const hash = window.location.hash;
+    if (hash === "#/painel") return "painel";
+    return "home";
+  };
+
+  const [page, setPage] = useState(getInitialPage);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const navigate = (id) => {
+    setPage(id);
+    window.location.hash = id === "home" ? "" : `/${id}`;
+    window.scrollTo(0, 0);
+  };
+
+  useEffect(() => {
+    const handleHash = () => {
+      const hash = window.location.hash;
+      if (hash === "#/painel") setPage("painel");
+      else if (hash === "") setPage("home");
+    };
+    window.addEventListener("hashchange", handleHash);
+    return () => window.removeEventListener("hashchange", handleHash);
+  }, []);
+
+  // Apenas itens visíveis no menu público
   const nav = [
-    { id:"home",      label:"Início"      },
-    { id:"servicos",  label:"Serviços"    },
-    { id:"portfolio", label:"Portfólio"   },
-    { id:"orcamento", label:"Orçamento"   },
-    { id:"agente",    label:"Concept IA"  },
-    { id:"painel",    label:"Painel Admin"},
+    { id:"servicos",  label:"Serviços"  },
+    { id:"portfolio", label:"Portfólio" },
+    { id:"orcamento", label:"Orçamento" },
   ];
 
-  const darkPages = ["home","agente"];
+  const darkPages = ["home"];
   const isDark = darkPages.includes(page);
 
   const renderPage = () => {
     switch(page) {
-      case "home":      return <PageHome setPage={setPage}/>;
-      case "servicos":  return <PageServicos setPage={setPage}/>;
+      case "home":      return <PageHome setPage={navigate}/>;
+      case "servicos":  return <PageServicos setPage={navigate}/>;
       case "portfolio": return <PagePortfolio/>;
       case "orcamento": return <PageOrcamento/>;
-      case "agente":    return <PageAgente/>;
       case "painel":    return <PagePainel/>;
-      default:          return <PageHome setPage={setPage}/>;
+      default:          return <PageHome setPage={navigate}/>;
     }
   };
 
@@ -1022,12 +1041,12 @@ export default function App() {
       {/* NAVBAR */}
       <nav style={{ position:"sticky", top:0, zIndex:100, background:isDark?"rgba(17,17,17,0.97)":C.white, borderBottom:isDark?"none":`1px solid ${C.grayBorder}`, backdropFilter:"blur(12px)" }}>
         <div style={{ maxWidth:1120, margin:"0 auto", padding:"0 32px", height:68, display:"flex", alignItems:"center", justifyContent:"space-between" }}>
-          <div style={{ cursor:"pointer" }} onClick={()=>setPage("home")}>
+          <div style={{ cursor:"pointer" }} onClick={()=>navigate("home")}>
             <Logo light={isDark}/>
           </div>
           <div className="nav-links" style={{ display:"flex", gap:4, alignItems:"center" }}>
-            {nav.filter(n=>n.id!=="home").map(n=>(
-              <button key={n.id} onClick={()=>setPage(n.id)}
+            {nav.map(n=>(
+              <button key={n.id} onClick={()=>navigate(n.id)}
                 style={{
                   background: n.id==="orcamento" ? C.orange : page===n.id ? (isDark?"rgba(255,255,255,0.1)":C.orangePale) : "transparent",
                   border:"none", padding:"8px 16px", cursor:"pointer",
@@ -1048,7 +1067,7 @@ export default function App() {
       {renderPage()}
 
       {/* FOOTER */}
-      {page!=="agente" && page!=="painel" && (
+      {page!=="painel" && (
         <footer style={{ background:C.grayDark, padding:"60px 40px 32px" }}>
           <div style={{ maxWidth:1120, margin:"0 auto" }}>
             <div style={{ display:"grid", gridTemplateColumns:"2fr 1fr 1fr 1fr", gap:48, marginBottom:48 }} className="footer-grid">
@@ -1080,7 +1099,7 @@ export default function App() {
       )}
 
       {/* WhatsApp FAB */}
-      {page!=="agente" && (
+      {page!=="painel" && (
         <div style={{ position:"fixed", bottom:28, right:28, zIndex:999 }}>
           <div onClick={()=>window.open("https://wa.me/5544997253199?text=Olá!%20Gostaria%20de%20um%20orçamento%20da%20Concept%20Gesso.")}
             style={{ background:C.green, width:56, height:56, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", boxShadow:"0 4px 20px rgba(37,211,102,0.4)", fontSize:26 }}>
